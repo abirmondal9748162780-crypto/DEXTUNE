@@ -24,12 +24,15 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Update SDK & Gradle to 9.3.1
+      - name: Fix Compose & SDK compatibility for AGP 8.7
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          find . -name "build.gradle*" -exec sed -i -E 's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 37/g' {} +
-          find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/8\.[0-9]+\.[0-9]+/9.1.0/g'
-          sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
+          # Set compileSdk to 35 and suppress SDK check if needed
+          find . -name "build.gradle*" -exec sed -i -E 's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 35/g' {} +
+          echo "android.suppressUnsupportedCompileSdk=36,37" >> gradle.properties
+          # Pin Compose BOM to a version compatible with compileSdk 35 & AGP 8.7
+          find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/202[5-6]\.[0-9]{2}\.[0-9]{2}/2024.12.01/g'
+          find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/1\.1[0-9]\.[0-9]+(-[a-zA-Z0-9]+)?/1.7.6/g'
 
       - name: Grant execute permission for gradlew
         working-directory: ${{ env.PROJECT_DIR }}
