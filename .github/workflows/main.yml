@@ -24,7 +24,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Configure AGP 9.1.0, Gradle 9.3.1, SDK 37 & Kotlin 2.1.20
+      - name: Configure AGP 9.1.0, Gradle 9.3.1, SDK 37, Kotlin 2.1.20 & Crash Screen
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           # Set compileSdk to 37
@@ -50,6 +50,49 @@ jobs:
                   lines[265] = re.sub(r"(?<!\\)\\(?![\\tnr\"\x27$u])", r"\\\\", lines[265])
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
+          '
+          # Inject On-Screen Crash Logger into MainActivity.kt
+          python3 -c '
+          import glob, re
+          files = glob.glob("**/MainActivity.kt", recursive=True)
+          if files:
+              with open(files[0], "r", encoding="utf-8") as f:
+                  code = f.read()
+              handler = """Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+                      val sw = java.io.StringWriter()
+                      throwable.printStackTrace(java.io.PrintWriter(sw))
+                      val err = sw.toString()
+                      runOnUiThread {
+                          val scroll = android.widget.ScrollView(this)
+                          val layout = android.widget.LinearLayout(this).apply {
+                              orientation = android.widget.LinearLayout.VERTICAL
+                              setPadding(32, 64, 32, 64)
+                              setBackgroundColor(android.graphics.Color.BLACK)
+                          }
+                          val btn = android.widget.Button(this).apply {
+                              text = "COPY CRASH LOG"
+                              setOnClickListener {
+                                  val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                  cm.setPrimaryClip(android.content.ClipData.newPlainText("Crash", err))
+                                  android.widget.Toast.makeText(this@MainActivity, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                          val tv = android.widget.TextView(this).apply {
+                              text = err
+                              setTextColor(android.graphics.Color.RED)
+                              textSize = 12f
+                              setTextIsSelectable(true)
+                          }
+                          layout.addView(btn)
+                          layout.addView(tv)
+                          scroll.addView(layout)
+                          setContentView(scroll)
+                      }
+                  }
+                  """
+              code = re.sub(r"(super\.onCreate\s*\([^)]*\))", handler + r"\1", code, count=1)
+              with open(files[0], "w", encoding="utf-8") as f:
+                  f.write(code)
           '
           # Skip Kotlin metadata version mismatch check
           cat << 'EOF' >> app/build.gradle.kts
