@@ -27,30 +27,18 @@ jobs:
       - name: Configure Build & Inject File Crash Logger
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          # Ensure gradlePluginPortal() and mavenCentral() are in settings.gradle*
-          if [ -f "settings.gradle.kts" ]; then
-            sed -i 's/repositories {/repositories {\n        gradlePluginPortal()\n        mavenCentral()\n        google()/g' settings.gradle.kts
-          elif [ -f "settings.gradle" ]; then
-            sed -i 's/repositories {/repositories {\n        gradlePluginPortal()\n        mavenCentral()\n        google()/g' settings.gradle
-          fi
-
           # Set compileSdk to 37
           find . -name "build.gradle*" -exec sed -i -E 's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 37/g' {} +
-          
           # Upgrade AGP to 9.1.0
           find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/8\.[0-9]+\.[0-9]+/9.1.0/g'
-          
-          # Set valid & available Kotlin version 2.1.0
-          find . -name "*.toml" -exec sed -i -E 's/(kotlin[[:space:]]*=[[:space:]]*")2\.[0-9]+\.[0-9]+(")/\12.1.0\2/g' {} +
-          find . -name "build.gradle*" -exec sed -i -E 's/(kotlin.*")2\.[0-9]+\.[0-9]+(")/\12.1.0\2/g' {} +
-          
+          # Set valid Kotlin version 2.1.20 (without touching backdrop)
+          find . -name "*.toml" -exec sed -i -E 's/(kotlin[[:space:]]*=[[:space:]]*")2\.[0-9]+\.[0-9]+(")/\12.1.20\2/g' {} +
+          find . -name "build.gradle*" -exec sed -i -E 's/(kotlin.*")2\.[0-9]+\.[0-9]+(")/\12.1.20\2/g' {} +
           # Remove redundant kotlin-android plugin (AGP 9.1 has built-in Kotlin)
           find . -name "build.gradle*" -exec sed -i -E '/kotlin\.android/d' {} +
           find . -name "build.gradle*" -exec sed -i -E '/kotlin-android/d' {} +
-          
           # Remove legacy kotlinOptions block
           find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
-          
           # Fix all unsupported escape sequences on line 266 of YouTubeMusicRepository.kt
           python3 -c '
           import glob, re
@@ -63,11 +51,11 @@ jobs:
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
           '
-          
           # Inject Early Crash File Logger into Application & MainActivity
           python3 -c '
           import glob, re
-          logger_code = """Thread.setDefaultUncaughtExceptionHandler { _, t ->
+          logger_code = """val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+                  Thread.setDefaultUncaughtExceptionHandler { th, t ->
                       try {
                           val sw = java.io.StringWriter()
                           t.printStackTrace(java.io.PrintWriter(sw))
@@ -81,6 +69,7 @@ jobs:
                           val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
                           f2.writeText(sw.toString())
                       } catch (_: Exception) {}
+                      previousHandler?.uncaughtException(th, t)
                   }
                   """
           for kt in glob.glob("**/*.kt", recursive=True):
@@ -92,7 +81,6 @@ jobs:
                       f.write(new_content)
                   print("Injected logger into:", kt)
           '
-          
           # Skip Kotlin metadata version mismatch check
           cat << 'EOF' >> app/build.gradle.kts
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
@@ -101,7 +89,6 @@ jobs:
               }
           }
           EOF
-          
           # Upgrade Gradle wrapper to 9.3.1
           sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
 
