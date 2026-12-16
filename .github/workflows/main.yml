@@ -24,20 +24,23 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Upgrade to AGP 9.1.0, Gradle 9.3.1 & SDK 37
+      - name: Upgrade to AGP 9.1.0, Gradle 9.3.1, SDK 37 & Kotlin 2.4.10
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           # Set compileSdk to 37
           find . -name "build.gradle*" -exec sed -i -E 's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 37/g' {} +
           # Upgrade AGP to 9.1.0
           find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/8\.[0-9]+\.[0-9]+/9.1.0/g'
-          # Upgrade ONLY Kotlin version to 2.1.10 (without touching backdrop library)
-          find . -name "*.toml" -exec sed -i -E 's/(kotlin[[:space:]]*=[[:space:]]*")2\.0\.[0-9]+(")/\12.1.10\2/g' {} +
-          find . -name "build.gradle*" -exec sed -i -E 's/(kotlin.*")2\.0\.[0-9]+(")/\12.1.10\2/g' {} +
-          # Remove redundant kotlin-android plugin (AGP 9.1 has built-in Kotlin)
-          find . -name "build.gradle*" -exec sed -i -E '/kotlin\.android/d' {} +
-          find . -name "build.gradle*" -exec sed -i -E '/kotlin-android/d' {} +
-          # Remove legacy kotlinOptions block unsupported in AGP 9.1
+          # Set Kotlin version to 2.4.10 in toml/gradle files (without touching backdrop)
+          find . -name "*.toml" -exec sed -i -E 's/(kotlin[[:space:]]*=[[:space:]]*")2\.[0-9]+\.[0-9]+(")/\12.4.10\2/g' {} +
+          find . -name "build.gradle*" -exec sed -i -E 's/(kotlin.*")2\.[0-9]+\.[0-9]+(")/\12.4.10\2/g' {} +
+          # Force Kotlin compiler & stdlib 2.4.10 in root build.gradle(.kts)
+          if [ -f "build.gradle.kts" ]; then
+            sed -i '1i buildscript { dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10") } }' build.gradle.kts
+          elif [ -f "build.gradle" ]; then
+            sed -i '1i buildscript { dependencies { classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10" } }' build.gradle
+          fi
+          # Remove legacy kotlinOptions block
           find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
           # Upgrade Gradle wrapper to 9.3.1
           sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
