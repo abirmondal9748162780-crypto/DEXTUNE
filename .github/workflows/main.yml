@@ -39,6 +39,18 @@ jobs:
           find . -name "build.gradle*" -exec sed -i -E '/kotlin-android/d' {} +
           # Remove legacy kotlinOptions block
           find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
+          # Fix all unsupported escape sequences on line 266 of YouTubeMusicRepository.kt
+          python3 -c '
+          import glob, re
+          files = glob.glob("**/YouTubeMusicRepository.kt", recursive=True)
+          if files:
+              with open(files[0], "r", encoding="utf-8") as f:
+                  lines = f.readlines()
+              if len(lines) >= 266:
+                  lines[265] = re.sub(r"(?<!\\)\\(?![\\tnr\"\x27$u])", r"\\\\", lines[265])
+              with open(files[0], "w", encoding="utf-8") as f:
+                  f.writelines(lines)
+          '
           # Skip Kotlin metadata version mismatch check
           cat << 'EOF' >> app/build.gradle.kts
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
