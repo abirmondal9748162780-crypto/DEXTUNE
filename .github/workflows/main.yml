@@ -35,6 +35,8 @@ jobs:
           # Remove redundant kotlin-android plugin (AGP 9.1 has built-in Kotlin)
           find . -name "build.gradle*" -exec sed -i -E '/kotlin\.android/d' {} +
           find . -name "build.gradle*" -exec sed -i -E '/kotlin-android/d' {} +
+          # Remove legacy kotlinOptions block unsupported in AGP 9.1
+          find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
           # Upgrade Gradle wrapper to 9.3.1
           sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
 
