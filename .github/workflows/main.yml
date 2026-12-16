@@ -24,7 +24,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Configure AGP 9.1.0, Gradle 9.3.1, SDK 37, Kotlin 2.1.20 & Crash Screen
+      - name: Configure Build & Inject File Crash Logger
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           # Set compileSdk to 37
@@ -51,48 +51,33 @@ jobs:
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
           '
-          # Inject On-Screen Crash Logger into MainActivity.kt
+          # Inject Early Crash File Logger into Application & MainActivity
           python3 -c '
           import glob, re
-          files = glob.glob("**/MainActivity.kt", recursive=True)
-          if files:
-              with open(files[0], "r", encoding="utf-8") as f:
-                  code = f.read()
-              handler = """Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
-                      val sw = java.io.StringWriter()
-                      throwable.printStackTrace(java.io.PrintWriter(sw))
-                      val err = sw.toString()
-                      runOnUiThread {
-                          val scroll = android.widget.ScrollView(this)
-                          val layout = android.widget.LinearLayout(this).apply {
-                              orientation = android.widget.LinearLayout.VERTICAL
-                              setPadding(32, 64, 32, 64)
-                              setBackgroundColor(android.graphics.Color.BLACK)
-                          }
-                          val btn = android.widget.Button(this).apply {
-                              text = "COPY CRASH LOG"
-                              setOnClickListener {
-                                  val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                  cm.setPrimaryClip(android.content.ClipData.newPlainText("Crash", err))
-                                  android.widget.Toast.makeText(this@MainActivity, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
-                              }
-                          }
-                          val tv = android.widget.TextView(this).apply {
-                              text = err
-                              setTextColor(android.graphics.Color.RED)
-                              textSize = 12f
-                              setTextIsSelectable(true)
-                          }
-                          layout.addView(btn)
-                          layout.addView(tv)
-                          scroll.addView(layout)
-                          setContentView(scroll)
-                      }
+          logger_code = """Thread.setDefaultUncaughtExceptionHandler { _, t ->
+                      try {
+                          val sw = java.io.StringWriter()
+                          t.printStackTrace(java.io.PrintWriter(sw))
+                          val msg = sw.toString()
+                          val f1 = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "dextune_crash.txt")
+                          f1.writeText(msg)
+                      } catch (_: Exception) {}
+                      try {
+                          val sw = java.io.StringWriter()
+                          t.printStackTrace(java.io.PrintWriter(sw))
+                          val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
+                          f2.writeText(sw.toString())
+                      } catch (_: Exception) {}
                   }
                   """
-              code = re.sub(r"(super\.onCreate\s*\([^)]*\))", handler + r"\1", code, count=1)
-              with open(files[0], "w", encoding="utf-8") as f:
-                  f.write(code)
+          for kt in glob.glob("**/*.kt", recursive=True):
+              with open(kt, "r", encoding="utf-8") as f:
+                  content = f.read()
+              if ("class " in content and ("Application(" in content or "MainActivity" in content)) and "super.onCreate" in content:
+                  new_content = re.sub(r"(super\.onCreate\s*\([^)]*\))", logger_code + r"\1", content, count=1)
+                  with open(kt, "w", encoding="utf-8") as f:
+                      f.write(new_content)
+                  print("Injected logger into:", kt)
           '
           # Skip Kotlin metadata version mismatch check
           cat << 'EOF' >> app/build.gradle.kts
