@@ -67,7 +67,6 @@ jobs:
           if files:
               with open(files[0], "r", encoding="utf-8") as f:
                   content = f.read()
-              # Fix any items(listName, key = { it.id }) { varName ->
               pattern = r"(?:androidx\.compose\.foundation\.lazy\.)?items\(\s*([A-Za-z0-9_]+)\s*,\s*key\s*=\s*\{\s*it\.id\s*\}\s*\)\s*\{\s*([A-Za-z0-9_]+)\s*->"
               def repl(m):
                   lst, var = m.group(1), m.group(2)
@@ -175,6 +174,10 @@ jobs:
       - name: Get SHA-1 Fingerprint
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew signingReport --no-daemon
+
+      - name: Show PlayerScreen.kt lines 205-240
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: nl -ba app/src/main/java/com/arno/dextune/ui/screens/PlayerScreen.kt | sed -n '205,240p'
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
