@@ -82,6 +82,24 @@ jobs:
                       f.write(content + "\n" + qr_helper)
                   print("Injected generateQrBitmap into:", files[0])
           '
+          # Auto-fix missing background import in CommunityScreens.kt
+          python3 -c '
+          import glob
+          files = glob.glob("**/CommunityScreens.kt", recursive=True)
+          if files:
+              with open(files[0], "r", encoding="utf-8") as f:
+                  content = f.read()
+              imp = "import androidx.compose.foundation.background"
+              if imp not in content:
+                  lines = content.splitlines()
+                  for i, line in enumerate(lines):
+                      if line.startswith("import "):
+                          lines.insert(i, imp)
+                          break
+                  with open(files[0], "w", encoding="utf-8") as f:
+                      f.write("\n".join(lines) + "\n")
+                  print("Injected background import into:", files[0])
+          '
           # Inject Early Crash File Logger into Application & MainActivity
           python3 -c '
           import glob, re
@@ -98,7 +116,7 @@ jobs:
                           val sw = java.io.StringWriter()
                           t.printStackTrace(java.io.PrintWriter(sw))
                           val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
-                          f2.writeText(sw.toString())
+                          f2.writeText(msg)
                       } catch (_: Exception) {}
                       previousHandler?.uncaughtException(th, t)
                   }
