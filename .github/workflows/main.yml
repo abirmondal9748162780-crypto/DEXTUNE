@@ -158,6 +158,10 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew signingReport --no-daemon
 
+      - name: Show PlayerScreen.kt lines 145-170
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: nl -ba app/src/main/java/com/arno/dextune/ui/screens/PlayerScreen.kt | sed -n '145,170p'
+
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew assembleDebug --no-daemon
