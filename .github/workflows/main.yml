@@ -60,22 +60,23 @@ jobs:
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
           PYEOF
-          # Auto-fix ALL LazyColumn items(..., key = { it.id }) in PlayerScreen.kt
+          # Auto-fix BOTH items() and itemsIndexed() in PlayerScreen.kt
           python3 - << 'PYEOF'
           import glob, re
           files = glob.glob("**/PlayerScreen.kt", recursive=True)
           if files:
               with open(files[0], "r", encoding="utf-8") as f:
                   content = f.read()
-              pattern = r"(?:androidx\.compose\.foundation\.lazy\.)?items\(\s*([A-Za-z0-9_]+)\s*,\s*key\s*=\s*\{\s*it\.id\s*\}\s*\)\s*\{\s*([A-Za-z0-9_]+)\s*->"
-              def repl(m):
-                  lst, var = m.group(1), m.group(2)
-                  return f"items({lst}.size, key = {{ {lst}[it].id }}) {{ idx ->\n                        val {var} = {lst}[idx]"
-              new_content, count = re.subn(pattern, repl, content)
-              if count > 0:
-                  with open(files[0], "w", encoding="utf-8") as f:
-                      f.write(new_content)
-                  print(f"Fixed {count} items() calls in PlayerScreen.kt!")
+              # Fix line 158: items(upNext, key = { it.id }) { t ->
+              p1 = r"(?:androidx\.compose\.foundation\.lazy\.)?items\(\s*([A-Za-z0-9_]+)\s*,\s*key\s*=\s*\{\s*it\.id\s*\}\s*\)\s*\{\s*([A-Za-z0-9_]+)\s*->"
+              content = re.sub(p1, lambda m: f"items({m.group(1)}.size, key = {{ {m.group(1)}[it].id }}) {{ idx ->\n                        val {m.group(2)} = {m.group(1)}[idx]", content)
+              # Fix line 211: itemsIndexed(upNext, key = { _, t -> t.id }) { i, t ->
+              old_idx = "androidx.compose.foundation.lazy.itemsIndexed(upNext, key = { _, t -> t.id }) { i, t ->"
+              new_idx = "items(upNext.size, key = { upNext[it].id }) { i ->\n                        val t = upNext[i]"
+              content = content.replace(old_idx, new_idx)
+              with open(files[0], "w", encoding="utf-8") as f:
+                  f.write(content)
+              print("Fixed PlayerScreen.kt items() and itemsIndexed()!")
           PYEOF
           # Auto-fix missing generateQrBitmap in SubscriptionScreen.kt
           python3 - << 'PYEOF'
@@ -174,10 +175,6 @@ jobs:
       - name: Get SHA-1 Fingerprint
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew signingReport --no-daemon
-
-      - name: Show PlayerScreen.kt lines 205-240
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: nl -ba app/src/main/java/com/arno/dextune/ui/screens/PlayerScreen.kt | sed -n '205,240p'
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
