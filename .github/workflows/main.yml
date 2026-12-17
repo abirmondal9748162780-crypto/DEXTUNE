@@ -140,7 +140,7 @@ jobs:
                           val sw = java.io.StringWriter()
                           t.printStackTrace(java.io.PrintWriter(sw))
                           val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
-                          f2.writeText(msg)
+                          f2.writeText(sw.toString())
                       } catch (_: Exception) {}
                       previousHandler?.uncaughtException(th, t)
                   }
