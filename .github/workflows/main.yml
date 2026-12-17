@@ -60,6 +60,21 @@ jobs:
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
           PYEOF
+          # Auto-fix LazyColumn items in PlayerScreen.kt
+          python3 - << 'PYEOF'
+          import glob
+          files = glob.glob("**/PlayerScreen.kt", recursive=True)
+          if files:
+              with open(files[0], "r", encoding="utf-8") as f:
+                  content = f.read()
+              old_line = "androidx.compose.foundation.lazy.items(upNext, key = { it.id }) { t ->"
+              new_line = "items(upNext.size, key = { upNext[it].id }) { index ->\n                        val t = upNext[index]"
+              if old_line in content:
+                  content = content.replace(old_line, new_line)
+                  with open(files[0], "w", encoding="utf-8") as f:
+                      f.write(content)
+                  print("Fixed PlayerScreen.kt items error!")
+          PYEOF
           # Auto-fix missing generateQrBitmap in SubscriptionScreen.kt
           python3 - << 'PYEOF'
           import glob
@@ -125,7 +140,7 @@ jobs:
                           val sw = java.io.StringWriter()
                           t.printStackTrace(java.io.PrintWriter(sw))
                           val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
-                          f2.writeText(sw.toString())
+                          f2.writeText(msg)
                       } catch (_: Exception) {}
                       previousHandler?.uncaughtException(th, t)
                   }
@@ -157,10 +172,6 @@ jobs:
       - name: Get SHA-1 Fingerprint
         working-directory: ${{ env.PROJECT_DIR }}
         run: ./gradlew signingReport --no-daemon
-
-      - name: Show PlayerScreen.kt lines 145-170
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: nl -ba app/src/main/java/com/arno/dextune/ui/screens/PlayerScreen.kt | sed -n '145,170p'
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
