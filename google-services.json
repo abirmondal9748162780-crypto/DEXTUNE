@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "301524046220",
+    "firebase_url": "https://dex-tune-default-rtdb.firebaseio.com",
+    "project_id": "dex-tune",
+    "storage_bucket": "dex-tune.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:301524046220:android:8abab51a28088a45f4c6a9",
+        "android_client_info": {
+          "package_name": "com.arno.dextune"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "301524046220-bpf13uhf9unl9ic1urgrgtjuvae1skj9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.arno.dextune",
+            "certificate_hash": "6f1c2a34be8b9abb2d25ea7b26c6138e5d213067"
+          }
+        },
+        {
+          "client_id": "301524046220-fi22r8lukvirh13usg783bk57vrehgen.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD-iw6E-X5yYSnBSWjJrcMGSXQ5rdknj4g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "301524046220-fi22r8lukvirh13usg783bk57vrehgen.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
