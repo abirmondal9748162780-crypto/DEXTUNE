@@ -49,19 +49,19 @@ jobs:
           # Remove legacy kotlinOptions block
           find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
           # Fix all unsupported escape sequences on line 266 of YouTubeMusicRepository.kt
-          python3 -c '
+          python3 - << 'PYEOF'
           import glob, re
           files = glob.glob("**/YouTubeMusicRepository.kt", recursive=True)
           if files:
               with open(files[0], "r", encoding="utf-8") as f:
                   lines = f.readlines()
               if len(lines) >= 266:
-                  lines[265] = re.sub(r"(?<!\\)\\(?![\\tnr\"\x27$u])", r"\\\\", lines[265])
+                  lines[265] = re.sub(r"(?<!\\)\\(?![\\tnr\"'$u])", r"\\\\", lines[265])
               with open(files[0], "w", encoding="utf-8") as f:
                   f.writelines(lines)
-          '
+          PYEOF
           # Auto-fix missing generateQrBitmap in SubscriptionScreen.kt
-          python3 -c '
+          python3 - << 'PYEOF'
           import glob
           files = glob.glob("**/SubscriptionScreen.kt", recursive=True)
           if files:
@@ -90,9 +90,9 @@ jobs:
                   with open(files[0], "w", encoding="utf-8") as f:
                       f.write(content + "\n" + qr_helper)
                   print("Injected generateQrBitmap into:", files[0])
-          '
+          PYEOF
           # Auto-fix missing background import in CommunityScreens.kt
-          python3 -c '
+          python3 - << 'PYEOF'
           import glob
           files = glob.glob("**/CommunityScreens.kt", recursive=True)
           if files:
@@ -108,9 +108,9 @@ jobs:
                   with open(files[0], "w", encoding="utf-8") as f:
                       f.write("\n".join(lines) + "\n")
                   print("Injected background import into:", files[0])
-          '
+          PYEOF
           # Inject Early Crash File Logger into Application & MainActivity
-          python3 -c '
+          python3 - << 'PYEOF'
           import glob, re
           logger_code = """val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
                   Thread.setDefaultUncaughtExceptionHandler { th, t ->
@@ -125,6 +125,45 @@ jobs:
                           val sw = java.io.StringWriter()
                           t.printStackTrace(java.io.PrintWriter(sw))
                           val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
-                          f2.writeText(msg)
+                          f2.writeText(sw.toString())
                       } catch (_: Exception) {}
-                      previousHandler
+                      previousHandler?.uncaughtException(th, t)
+                  }
+                  """
+          for kt in glob.glob("**/*.kt", recursive=True):
+              with open(kt, "r", encoding="utf-8") as f:
+                  content = f.read()
+              if ("class " in content and ("Application(" in content or "MainActivity" in content)) and "super.onCreate" in content:
+                  new_content = re.sub(r"(super\.onCreate\s*\([^)]*\))", logger_code + r"\1", content, count=1)
+                  with open(kt, "w", encoding="utf-8") as f:
+                      f.write(new_content)
+                  print("Injected logger into:", kt)
+          PYEOF
+          # Skip Kotlin metadata version mismatch check
+          cat << 'EOF' >> app/build.gradle.kts
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions {
+                  freeCompilerArgs.add("-Xskip-metadata-version-check")
+              }
+          }
+          EOF
+          # Upgrade Gradle wrapper to 9.3.1
+          sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
+
+      - name: Grant execute permission for gradlew
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: chmod +x gradlew
+
+      - name: Get SHA-1 Fingerprint
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew signingReport --no-daemon
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
