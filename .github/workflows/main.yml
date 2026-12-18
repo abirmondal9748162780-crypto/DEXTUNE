@@ -40,15 +40,23 @@ jobs:
             echo "No root google-services.json found, keeping the one inside ZIP."
           fi
 
-      # FIX: Kotlin metadata version mismatch (2.4.0 vs 2.2.0) fix korar jonno
+      # FIX: Plugin ID intact rekhe sudhu Kotlin version 2.4.10 kora hocche
       - name: Fix Kotlin version mismatch
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           if [ -f "gradle/libs.versions.toml" ]; then
             sed -i -E 's/(kotlin[a-zA-Z0-9_-]*[[:space:]]*=[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' gradle/libs.versions.toml
+            echo "--- libs.versions.toml (kotlin lines) ---"
+            grep -i "kotlin" gradle/libs.versions.toml || true
           fi
-          find . -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" -o -name "settings.gradle" -o -name "settings.gradle.kts" \) -exec sed -i -E 's/id[[:space:]]*\("org\.jetbrains\.kotlin\.[^"]+"\)[[:space:]]*version[[:space:]]*"2\.[0-3]\.[0-9]+"/id("org.jetbrains.kotlin.android") version "2.4.10"/g' {} + || true
-          echo "Updated Kotlin version references to 2.4.10"
+          for f in build.gradle build.gradle.kts settings.gradle settings.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E 's/(id[[:space:]]*\("org\.jetbrains\.kotlin\.[^"]+"\)[[:space:]]*version[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' "$f"
+              sed -i -E 's/(kotlin[[:space:]]*\("[^"]+"\)[[:space:]]*version[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' "$f"
+              echo "--- $f (kotlin lines) ---"
+              grep -i "kotlin" "$f" || true
+            fi
+          done
 
       # Project-er nijer toolchain: AGP 9.1.1 + Gradle 9.3.1 + compileSdk 37 + JDK 17.
       - name: Set up JDK 17
@@ -77,7 +85,7 @@ jobs:
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          ./gradlew assembleDebug --no-daemon --console=plain -Pkotlin.stdlib.default.dependency=false 2>&1 | tee build.log
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
           exit ${PIPESTATUS[0]}
 
       - name: Show build errors
