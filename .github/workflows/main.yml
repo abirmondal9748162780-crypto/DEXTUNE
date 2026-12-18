@@ -40,8 +40,17 @@ jobs:
             echo "No root google-services.json found, keeping the one inside ZIP."
           fi
 
+      # FIX: Kotlin metadata version mismatch (2.4.0 vs 2.2.0) fix korar jonno
+      - name: Fix Kotlin version mismatch
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ -f "gradle/libs.versions.toml" ]; then
+            sed -i -E 's/(kotlin[a-zA-Z0-9_-]*[[:space:]]*=[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' gradle/libs.versions.toml
+          fi
+          find . -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" -o -name "settings.gradle" -o -name "settings.gradle.kts" \) -exec sed -i -E 's/id[[:space:]]*\("org\.jetbrains\.kotlin\.[^"]+"\)[[:space:]]*version[[:space:]]*"2\.[0-3]\.[0-9]+"/id("org.jetbrains.kotlin.android") version "2.4.10"/g' {} + || true
+          echo "Updated Kotlin version references to 2.4.10"
+
       # Project-er nijer toolchain: AGP 9.1.1 + Gradle 9.3.1 + compileSdk 37 + JDK 17.
-      # Kyant backdrop library compileSdk 37 chay, tai eta dorkar. Kono sed hack nei.
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -68,7 +77,7 @@ jobs:
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          ./gradlew assembleDebug --no-daemon --console=plain -Pkotlin.stdlib.default.dependency=false 2>&1 | tee build.log
           exit ${PIPESTATUS[0]}
 
       - name: Show build errors
@@ -78,7 +87,7 @@ jobs:
           {
             echo '### Build errors'
             echo '```'
-            grep -E "^e: |What went wrong|Could not|Execution failed|error:" -A3 build.log | head -80
+            grep -E "^e: |What went wrong|Could not|Execution failed|error:" -A3 build.log | sed -n '1,80p'
             echo '```'
           } >> $GITHUB_STEP_SUMMARY
 
