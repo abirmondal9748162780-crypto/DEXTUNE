@@ -185,3 +185,5 @@ jobs:
         with:
           name: app-debug
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          - name: Get SHA-1 Fingerprint
+  run: keytool -list -v -keystore app/dextune-release.jks -storepass dextune123 -alias dextune | grep -E "SHA1|SHA256"
