@@ -11,12 +11,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Repo-r root-e ekta-i ZIP rakho. Ekadhik thakle sobcheye notun ZIP ta nebe.
       - name: Extract ZIP file
         run: |
-          unzip -o "*.zip" -d project_src
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: repo root-e kono .zip file nei"
+            exit 1
+          fi
+          echo "Using ZIP: $ZIP_FILE"
+          rm -rf project_src
+          unzip -q -o "$ZIP_FILE" -d project_src
           GRADLEW_PATH=$(find project_src -name "gradlew" | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "ERROR: ZIP-er vitor gradlew paoa jayni"
+            exit 1
+          fi
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Project folder: $PROJECT_DIR"
 
       - name: Copy updated google-services.json (if exists)
         run: |
@@ -27,161 +40,68 @@ jobs:
             echo "No root google-services.json found, keeping the one inside ZIP."
           fi
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Configure Build & Inject File Crash Logger
+      # FIX: Plugin ID intact rekhe sudhu Kotlin version 2.4.10 kora hocche
+      - name: Fix Kotlin version mismatch
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          # Set compileSdk to 37
-          find . -name "build.gradle*" -exec sed -i -E 's/compileSdk[[:space:]]*=?[[:space:]]*[0-9]+/compileSdk = 37/g' {} +
-          # Upgrade AGP to 9.1.0
-          find . -name "*.toml" -o -name "build.gradle*" | xargs sed -i -E 's/8\.[0-9]+\.[0-9]+/9.1.0/g'
-          # Set valid Kotlin version 2.1.20 (without touching backdrop)
-          find . -name "*.toml" -exec sed -i -E 's/(kotlin[[:space:]]*=[[:space:]]*")2\.[0-9]+\.[0-9]+(")/\12.1.20\2/g' {} +
-          find . -name "build.gradle*" -exec sed -i -E 's/(kotlin.*")2\.[0-9]+\.[0-9]+(")/\12.1.20\2/g' {} +
-          # Remove redundant kotlin-android plugin (AGP 9.1 has built-in Kotlin)
-          find . -name "build.gradle*" -exec sed -i -E '/kotlin\.android/d' {} +
-          find . -name "build.gradle*" -exec sed -i -E '/kotlin-android/d' {} +
-          # Remove legacy kotlinOptions block
-          find . -name "build.gradle*" -exec perl -0777 -i -pe 's/kotlinOptions\s*\{[^}]*\}//gs' {} +
-          # Fix all unsupported escape sequences on line 266 of YouTubeMusicRepository.kt
-          python3 - << 'PYEOF'
-          import glob, re
-          files = glob.glob("**/YouTubeMusicRepository.kt", recursive=True)
-          if files:
-              with open(files[0], "r", encoding="utf-8") as f:
-                  lines = f.readlines()
-              if len(lines) >= 266:
-                  lines[265] = re.sub(r"(?<!\\)\\(?![\\tnr\"'$u])", r"\\\\", lines[265])
-              with open(files[0], "w", encoding="utf-8") as f:
-                  f.writelines(lines)
-          PYEOF
-          # Auto-fix BOTH items() and itemsIndexed() in PlayerScreen.kt
-          python3 - << 'PYEOF'
-          import glob, re
-          files = glob.glob("**/PlayerScreen.kt", recursive=True)
-          if files:
-              with open(files[0], "r", encoding="utf-8") as f:
-                  content = f.read()
-              # Fix line 158: items(upNext, key = { it.id }) { t ->
-              p1 = r"(?:androidx\.compose\.foundation\.lazy\.)?items\(\s*([A-Za-z0-9_]+)\s*,\s*key\s*=\s*\{\s*it\.id\s*\}\s*\)\s*\{\s*([A-Za-z0-9_]+)\s*->"
-              content = re.sub(p1, lambda m: f"items({m.group(1)}.size, key = {{ {m.group(1)}[it].id }}) {{ idx ->\n                        val {m.group(2)} = {m.group(1)}[idx]", content)
-              # Fix line 211: itemsIndexed(upNext, key = { _, t -> t.id }) { i, t ->
-              old_idx = "androidx.compose.foundation.lazy.itemsIndexed(upNext, key = { _, t -> t.id }) { i, t ->"
-              new_idx = "items(upNext.size, key = { upNext[it].id }) { i ->\n                        val t = upNext[i]"
-              content = content.replace(old_idx, new_idx)
-              with open(files[0], "w", encoding="utf-8") as f:
-                  f.write(content)
-              print("Fixed PlayerScreen.kt items() and itemsIndexed()!")
-          PYEOF
-          # Auto-fix missing generateQrBitmap in SubscriptionScreen.kt
-          python3 - << 'PYEOF'
-          import glob
-          files = glob.glob("**/SubscriptionScreen.kt", recursive=True)
-          if files:
-              with open(files[0], "r", encoding="utf-8") as f:
-                  content = f.read()
-              if "fun generateQrBitmap" not in content:
-                  qr_helper = """
-          private fun generateQrBitmap(content: String, size: Int = 512): android.graphics.Bitmap? {
-              return try {
-                  val writer = com.google.zxing.qrcode.QRCodeWriter()
-                  val bitMatrix = writer.encode(content, com.google.zxing.BarcodeFormat.QR_CODE, size, size)
-                  val width = bitMatrix.width
-                  val height = bitMatrix.height
-                  val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.RGB_565)
-                  for (x in 0 until width) {
-                      for (y in 0 until height) {
-                          bitmap.setPixel(x, y, if (bitMatrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-                      }
-                  }
-                  bitmap
-              } catch (e: Exception) {
-                  android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-              }
-          }
-          """
-                  with open(files[0], "w", encoding="utf-8") as f:
-                      f.write(content + "\n" + qr_helper)
-                  print("Injected generateQrBitmap into:", files[0])
-          PYEOF
-          # Auto-fix missing background import in CommunityScreens.kt
-          python3 - << 'PYEOF'
-          import glob
-          files = glob.glob("**/CommunityScreens.kt", recursive=True)
-          if files:
-              with open(files[0], "r", encoding="utf-8") as f:
-                  content = f.read()
-              imp = "import androidx.compose.foundation.background"
-              if imp not in content:
-                  lines = content.splitlines()
-                  for i, line in enumerate(lines):
-                      if line.startswith("import "):
-                          lines.insert(i, imp)
-                          break
-                  with open(files[0], "w", encoding="utf-8") as f:
-                      f.write("\n".join(lines) + "\n")
-                  print("Injected background import into:", files[0])
-          PYEOF
-          # Inject Early Crash File Logger into Application & MainActivity
-          python3 - << 'PYEOF'
-          import glob, re
-          logger_code = """val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-                  Thread.setDefaultUncaughtExceptionHandler { th, t ->
-                      try {
-                          val sw = java.io.StringWriter()
-                          t.printStackTrace(java.io.PrintWriter(sw))
-                          val msg = sw.toString()
-                          val f1 = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "dextune_crash.txt")
-                          f1.writeText(msg)
-                      } catch (_: Exception) {}
-                      try {
-                          val sw = java.io.StringWriter()
-                          t.printStackTrace(java.io.PrintWriter(sw))
-                          val f2 = java.io.File(getExternalFilesDir(null), "dextune_crash.txt")
-                          f2.writeText(sw.toString())
-                      } catch (_: Exception) {}
-                      previousHandler?.uncaughtException(th, t)
-                  }
-                  """
-          for kt in glob.glob("**/*.kt", recursive=True):
-              with open(kt, "r", encoding="utf-8") as f:
-                  content = f.read()
-              if ("class " in content and ("Application(" in content or "MainActivity" in content)) and "super.onCreate" in content:
-                  new_content = re.sub(r"(super\.onCreate\s*\([^)]*\))", logger_code + r"\1", content, count=1)
-                  with open(kt, "w", encoding="utf-8") as f:
-                      f.write(new_content)
-                  print("Injected logger into:", kt)
-          PYEOF
-          # Skip Kotlin metadata version mismatch check
-          cat << 'EOF' >> app/build.gradle.kts
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              compilerOptions {
-                  freeCompilerArgs.add("-Xskip-metadata-version-check")
-              }
-          }
-          EOF
-          # Upgrade Gradle wrapper to 9.3.1
-          sed -i -E 's/gradle-[0-9]+\.[0-9]+(\.[0-9]+)?-(bin|all)\.zip/gradle-9.3.1-bin.zip/g' gradle/wrapper/gradle-wrapper.properties
+          if [ -f "gradle/libs.versions.toml" ]; then
+            sed -i -E 's/(kotlin[a-zA-Z0-9_-]*[[:space:]]*=[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' gradle/libs.versions.toml
+            echo "--- libs.versions.toml (kotlin lines) ---"
+            grep -i "kotlin" gradle/libs.versions.toml || true
+          fi
+          for f in build.gradle build.gradle.kts settings.gradle settings.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E 's/(id[[:space:]]*\("org\.jetbrains\.kotlin\.[^"]+"\)[[:space:]]*version[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' "$f"
+              sed -i -E 's/(kotlin[[:space:]]*\("[^"]+"\)[[:space:]]*version[[:space:]]*")2\.[0-3]\.[0-9]+(")/\12.4.10\2/g' "$f"
+              echo "--- $f (kotlin lines) ---"
+              grep -i "kotlin" "$f" || true
+            fi
+          done
+
+      # Project-er nijer toolchain: AGP 9.1.1 + Gradle 9.3.1 + compileSdk 37 + JDK 17.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
       - name: Grant execute permission for gradlew
         working-directory: ${{ env.PROJECT_DIR }}
         run: chmod +x gradlew
 
+      # Gradle chhara, direct keystore theke SHA-1 (Firebase Console-e eta add koro).
       - name: Get SHA-1 Fingerprint
         working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew signingReport --no-daemon
+        run: |
+          keytool -list -v -keystore app/dextune-release.jks -storepass dextune123 -alias dextune \
+            | grep -E "Alias name|SHA1|SHA256" | tee sha.txt
+          {
+            echo "### Signing fingerprints"
+            echo '```'
+            cat sha.txt
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          ./gradlew assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Show build errors
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          {
+            echo '### Build errors'
+            echo '```'
+            grep -E "^e: |What went wrong|Could not|Execution failed|error:" -A3 build.log | sed -n '1,80p'
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
